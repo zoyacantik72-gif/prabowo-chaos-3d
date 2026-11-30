@@ -1,0 +1,489 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>PRABOWO CHAOS 3D</title>
+<style>
+*{box-sizing:border-box;touch-action:none}
+body{margin:0;overflow:hidden;background:#87b9d9;font-family:Arial,sans-serif}
+canvas{display:block}
+#hud{position:fixed;inset:0;color:white;pointer-events:none}
+.panel{background:#101827bd;border:1px solid #ffffff40;border-radius:14px;padding:10px;text-shadow:0 2px 4px #000}
+#brand{position:absolute;top:12px;left:10px;font-weight:900}
+#stats{position:absolute;top:12px;right:10px;text-align:right;font-weight:bold}
+#mission{position:absolute;top:70px;left:50%;transform:translateX(-50%);font-size:12px;white-space:nowrap}
+#joystick{position:absolute;bottom:25px;left:20px;width:125px;height:125px;border-radius:50%;border:2px solid #ffffff80;background:#0004;pointer-events:auto}
+#stick{position:absolute;left:34px;top:34px;width:54px;height:54px;border-radius:50%;background:#ffffffcc}
+#buttons{position:absolute;bottom:30px;right:20px;display:flex;gap:12px;pointer-events:auto}
+.btn{width:65px;height:65px;border:2px solid white;border-radius:50%;background:#ffc533;color:#222;font-weight:900}
+#run{background:#65e59b}
+#toast{position:absolute;top:43%;width:100%;text-align:center;font-size:30px;font-weight:900;opacity:0}
+#start{position:fixed;inset:0;background:#071321d9;display:grid;place-items:center;color:white;text-align:center;padding:20px}
+#startbox{background:#172333;border:1px solid #ffffff44;border-radius:20px;padding:24px;max-width:400px}
+#start h1{font-size:35px;line-height:1;margin:10px}
+#play{background:#ffcf43;border:0;padding:15px 28px;border-radius:12px;font-weight:bold;font-size:17px}
+</style>
+</head>
+<body>
+<div id="hud">
+<div id="brand" class="panel">🇮🇩 PRABOWO CHAOS</div>
+<div id="stats" class="panel">⭐ <span id="score">0</span><br>🐔 <span id="chickens">0</span>/5</div>
+<div id="mission" class="panel">MISI: KUMPULKAN 5 AYAM</div>
+<div id="joystick"><div id="stick"></div></div>
+<div id="buttons">
+<button class="btn" id="run">LARI</button>
+<button class="btn" id="jump">LOMPAT</button>
+<button class="btn" id="act">AKSI</button>
+</div>
+<div id="toast">WADUH!</div>
+</div>
+
+<div id="start">
+<div id="startbox">
+<div style="font-size:45px">🐔😂🏃</div>
+<h1>PRABOWO<br>CHAOS 3D</h1>
+<p>Game absurd! Kumpulkan ayam terbang, hindari kambing, dan jelajahi kota chaos!</p>
+<button id="play">MULAI MAIN</button>
+<p style="font-size:12px">Joystick • Lompat • Lari • Aksi</p>
+</div>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x92c9e9);
+scene.fog = new THREE.Fog(0x92c9e9,35,110);
+
+const camera = new THREE.PerspectiveCamera(
+60,innerWidth/innerHeight,0.1,150
+);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x63734d,2));
+
+const sun=new THREE.DirectionalLight(0xfff0ce,3);
+sun.position.set(-20,35,20);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
+
+function material(c){
+ return new THREE.MeshStandardMaterial({color:c,roughness:.8});
+}
+
+function box(parent,w,h,d,c,x,y,z){
+ const m=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),material(c)
+ );
+ m.position.set(x,y,z);
+ m.castShadow=true;
+ m.receiveShadow=true;
+ parent.add(m);
+ return m;
+}
+
+function ball(parent,r,c,x,y,z,sx=1,sy=1,sz=1){
+ const m=new THREE.Mesh(
+  new THREE.SphereGeometry(r,16,12),material(c)
+ );
+ m.position.set(x,y,z);
+ m.scale.set(sx,sy,sz);
+ m.castShadow=true;
+ parent.add(m);
+ return m;
+}
+
+// TANAH DAN JALAN
+const ground=new THREE.Mesh(
+ new THREE.PlaneGeometry(160,160),material(0x56a05c)
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-.1;
+ground.receiveShadow=true;
+scene.add(ground);
+
+const road=new THREE.Mesh(
+ new THREE.PlaneGeometry(16,150),material(0x343940)
+);
+road.rotation.x=-Math.PI/2;
+road.position.y=0;
+scene.add(road);
+
+// Garis jalan
+for(let z=-70;z<70;z+=8){
+ box(scene,.2,.03,3,0xffe7a0,0,.02,z);
+}
+
+// KOTA
+const colors=[0xf0a15a,0x65b4ce,0xe9d16b,0xd87979,0x9986c9,0x82b77c];
+
+for(let i=0;i<24;i++){
+ let side=i%2?1:-1;
+ let z=-65+i*5.7;
+ let x=side*(14+Math.random()*4);
+ let h=5+Math.random()*8;
+ let c=colors[i%colors.length];
+
+ box(scene,6,h,6,c,x,h/2,z);
+ box(scene,6.3,.3,6.3,0x46474a,x,h+.15,z);
+
+ for(let row=0;row<2;row++){
+  for(let col=0;col<2;col++){
+   box(scene,.9,1.1,.1,0x9bd9ed,
+   x-1.7+col*3.4,1.8+row*2.3,z-3.05);
+  }
+ }
+ box(scene,1.2,1.7,.1,0x594332,x,.85,z-3.1);
+}
+
+// POHON
+for(let i=0;i<35;i++){
+ let x=(Math.random()<.5?-1:1)*(12+Math.random()*18);
+ let z=Math.random()*130-65;
+ let trunk=new THREE.Mesh(
+  new THREE.CylinderGeometry(.2,.3,2,8),
+  material(0x795138)
+ );
+ trunk.position.set(x,1,z);
+ scene.add(trunk);
+ ball(scene,1.4,0x278043,x,2.8,z,1.2,1.2,1.2);
+}
+
+// KARAKTER PARODI KARTUN
+const player=new THREE.Group();
+scene.add(player);
+
+const uniform=0xc4a36a;
+const skin=0xd9a17e;
+
+box(player,1,1.2,.55,uniform,0,1.3,0);
+ball(player,.43,skin,0,2.25,0,1,1.1,1);
+ball(player,.44,0x292b30,0,2.5,0,1,.45,1);
+box(player,1,.12,.8,0x292b30,0,2.65,0);
+
+// Wajah
+ball(player,.06,0xffffff,-.16,2.28,.38);
+ball(player,.06,0xffffff,.16,2.28,.38);
+ball(player,.025,0x171717,-.15,2.28,.43);
+ball(player,.025,0x171717,.17,2.28,.43);
+ball(player,.06,skin,0,2.15,.4,.8,.5,.3);
+
+// Mulut senyum
+const smile=new THREE.Mesh(
+ new THREE.TorusGeometry(.12,.025,8,16,Math.PI),
+ material(0x241b1b)
+);
+smile.position.set(0,2.07,.4);
+smile.rotation.z=Math.PI;
+player.add(smile);
+
+// Lengan
+for(const side of [-1,1]){
+ box(player,.22,.75,.22,uniform,side*.65,1.35,0);
+ box(player,.25,.5,.12,uniform,side*.22,.35,0);
+ box(player,.32,.15,.45,0x28282a,side*.22,.1,.08);
+}
+
+// Dasi
+box(player,.15,.35,.08,0x9c3030,0,1.65,.3);
+player.position.set(0,0,10);
+
+// AYAM TERBANG
+const chickens=[];
+
+function createChicken(x,y,z){
+ const g=new THREE.Group();
+ scene.add(g);
+
+ ball(g,.4,0xffffff,0,0,0,1.2,1,.9);
+ ball(g,.18,0xffffff,.35,.25,0);
+ ball(g,.05,0x111111,.45,.3,.13);
+ ball(g,.05,0x111111,.45,.3,-.13);
+
+ // Paruh
+ const beak=new THREE.Mesh(
+  new THREE.ConeGeometry(.12,.22,5),
+  material(0xffaa22)
+ );
+ beak.rotation.z=-Math.PI/2;
+ beak.position.set(.55,.2,0);
+ g.add(beak);
+
+ // Jengger
+ ball(g,.08,0xff4444,.25,.42,0);
+
+ // Sayap
+ ball(g,.2,0xe5e5e5,-.05,0,.38,1.2,.5,.6);
+
+ g.position.set(x,y,z);
+ g.userData.baseY=y;
+ g.userData.phase=Math.random()*6;
+ chickens.push(g);
+}
+
+for(let i=0;i<5;i++){
+ createChicken((Math.random()-.5)*10,2+Math.random()*2,-25+i*12);
+}
+
+// KAMBING
+const goats=[];
+
+function createGoat(x,z){
+ const g=new THREE.Group();
+ scene.add(g);
+
+ ball(g,.5,0xd9d0bd,0,.6,0,1.2,.9,.8);
+ ball(g,.28,0xd9d0bd,.4,.85,0);
+ ball(g,.06,0x111111,.55,.9,.14);
+ ball(g,.06,0x111111,.55,.9,-.14);
+
+ for(const s of [-1,1]){
+  const horn=new THREE.Mesh(
+   new THREE.ConeGeometry(.08,.4,8),
+   material(0xf2e8d7)
+  );
+  horn.position.set(.35,1.2,s*.18);
+  g.add(horn);
+
+  box(g,.12,.5,.12,0xd9d0bd,-.2,.25,s*.2);
+ }
+ g.position.set(x,0,z);
+ g.userData.phase=Math.random()*5;
+ goats.push(g);
+}
+
+for(let i=0;i<4;i++){
+ createGoat(i%2?6:-6,-20+i*14);
+}
+
+// KONTROL
+let started=false;
+let score=0;
+let collected=0;
+let velocityY=0;
+let grounded=true;
+let running=false;
+let cameraYaw=0;
+let toastTime=0;
+
+const input={x:0,y:0};
+const joy=document.getElementById('joystick');
+const stick=document.getElementById('stick');
+let joyId=null;
+
+function moveJoystick(e){
+ const r=joy.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2);
+ let dy=e.clientY-(r.top+r.height/2);
+ const max=42;
+ const len=Math.hypot(dx,dy);
+ if(len>max){dx=dx/len*max;dy=dy/len*max}
+ input.x=dx/max;
+ input.y=dy/max;
+ stick.style.transform=`translate(${dx}px,${dy}px)`;
+}
+
+joy.addEventListener('pointerdown',e=>{
+ joyId=e.pointerId;
+ joy.setPointerCapture(e.pointerId);
+ moveJoystick(e);
+});
+joy.addEventListener('pointermove',e=>{
+ if(e.pointerId===joyId)moveJoystick(e);
+});
+function releaseJoy(e){
+ if(e.pointerId===joyId){
+  joyId=null;
+  input.x=input.y=0;
+  stick.style.transform='translate(0,0)';
+ }
+}
+joy.addEventListener('pointerup',releaseJoy);
+joy.addEventListener('pointercancel',releaseJoy);
+
+// LARI
+const runBtn=document.getElementById('run');
+runBtn.onpointerdown=()=>running=true;
+runBtn.onpointerup=()=>running=false;
+runBtn.onpointercancel=()=>running=false;
+runBtn.onpointerleave=()=>running=false;
+
+// LOMPAT
+document.getElementById('jump').onpointerdown=()=>{
+ if(started&&grounded){
+  velocityY=8;
+  grounded=false;
+  showToast('HOPP!!');
+ }
+};
+
+// AKSI
+document.getElementById('act').onpointerdown=()=>{
+ if(started){
+  score+=5;
+  updateScore();
+  showToast('WADUH! 😂');
+ }
+};
+
+function showToast(text){
+ const t=document.getElementById('toast');
+ t.textContent=text;
+ t.style.opacity=1;
+ toastTime=1;
+}
+
+function updateScore(){
+ document.getElementById('score').textContent=score;
+ document.getElementById('chickens').textContent=collected;
+}
+
+document.getElementById('play').onclick=()=>{
+ started=true;
+ document.getElementById('start').style.display='none';
+ showToast('MISI DIMULAI!');
+};
+
+// KAMERA
+function updateCamera(){
+ const target=new THREE.Vector3(
+ player.position.x,
+ player.position.y+1.5,
+ player.position.z
+ );
+
+ const distance=8;
+ const desired=new THREE.Vector3(
+ target.x+Math.sin(cameraYaw)*distance,
+ target.y+3,
+ target.z+Math.cos(cameraYaw)*distance
+ );
+
+ camera.position.lerp(desired,.1);
+ camera.lookAt(target);
+}
+
+// GERAKAN KAMERA SENTUH
+let drag=null;
+
+renderer.domElement.addEventListener('pointerdown',e=>{
+ if(e.clientX>innerWidth*.35){
+  drag={x:e.clientX,id:e.pointerId};
+  renderer.domElement.setPointerCapture(e.pointerId);
+ }
+});
+renderer.domElement.addEventListener('pointermove',e=>{
+ if(drag&&drag.id===e.pointerId){
+  cameraYaw-=(e.clientX-drag.x)*.006;
+  drag.x=e.clientX;
+ }
+});
+renderer.domElement.addEventListener('pointerup',()=>drag=null);
+renderer.domElement.addEventListener('pointercancel',()=>drag=null);
+
+// GAME LOOP
+let last=performance.now();
+
+function animate(now){
+ requestAnimationFrame(animate);
+
+ let dt=Math.min((now-last)/1000,.04);
+ last=now;
+ let time=now/1000;
+
+ if(started){
+  const speed=(running?9:5)*dt;
+  let forward=-input.y;
+  let side=input.x;
+
+  if(Math.abs(forward)+Math.abs(side)>.05){
+   let dx=side*Math.cos(cameraYaw)+forward*Math.sin(cameraYaw);
+   let dz=-forward*Math.cos(cameraYaw)+side*Math.sin(cameraYaw);
+
+   player.position.x+=dx*speed;
+   player.position.z+=dz*speed;
+   player.rotation.y=Math.atan2(dx,dz);
+
+   player.position.x=THREE.MathUtils.clamp(player.position.x,-8,8);
+   player.position.z=THREE.MathUtils.clamp(player.position.z,-70,70);
+
+   player.position.y=Math.max(player.position.y,
+   Math.sin(time*(running?15:9))*.04);
+  }
+
+  velocityY-=18*dt;
+  player.position.y+=velocityY*dt;
+
+  if(player.position.y<=0){
+   player.position.y=0;
+   velocityY=0;
+   grounded=true;
+  }
+
+  // Ayam bergerak dan dikumpulkan
+  for(const c of chickens){
+   c.position.y=c.userData.baseY+
+   Math.sin(time*2+c.userData.phase)*.5;
+
+   c.rotation.z=Math.sin(time*5)*.12;
+
+   if(c.visible&&c.position.distanceTo(
+    new THREE.Vector3(player.position.x,
+    player.position.y+1,
+    player.position.z)
+   )<1.5){
+    c.visible=false;
+    collected++;
+    score+=20;
+    updateScore();
+    showToast('AYAM DIDAPAT! +20');
+
+    if(collected===5){
+     showToast('MISI SELESAI! 🎉');
+    }
+   }
+  }
+
+  // Kambing melompat-lompat
+  for(const g of goats){
+   g.position.y=Math.abs(Math.sin(time*3+
+   g.userData.phase))*1.1;
+   g.position.x+=Math.sin(time+g.userData.phase)*dt;
+  }
+
+  if(toastTime>0){
+   toastTime-=dt;
+   if(toastTime<=0){
+    document.getElementById('toast').style.opacity=0;
+   }
+  }
+ }
+
+ updateCamera();
+ renderer.render(scene,camera);
+}
+
+requestAnimationFrame(animate);
+
+// Resize layar
+window.addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+});
+</script>
+</body>
+</html>
